@@ -22,6 +22,7 @@ const DEF_APPS = [
   { id: 'codriver', n: 'CoDriver', u: 'https://app.codriver.io/?lang=en', img: 'icons/codriver.svg', e: '🧭' },
   { id: 'autoboard', n: 'AutoBoard HUD', u: 'https://haymadre9-lab.github.io/AutoBoard-HUD/', e: '🧭' },
   { id: 'tvesla', n: 'Tvesla', u: 'https://tvesla.es', e: '📺', mode: 'tab' },
+  { id: 'teslafun', n: 'TeslaFun', u: 'https://teslafun.app/', e: '🎮', mode: 'tab' },
 ];
 const DEF = {
   theme: 'auto-time', accent: '#3e9bff', radius: 22, colw: 300, rows: 2, rhd: false,
@@ -606,7 +607,7 @@ const OPT = {
   sort: [['default', 'Predeterminado'], ['az', 'Nombre A-Z'], ['za', 'Nombre Z-A']],
   speedUnit: [['kmh', 'km/h'], ['mph', 'mph']], tempUnit: [['c', '°C'], ['f', '°F']], pressUnit: [['bar', 'bar'], ['psi', 'psi'], ['kpa', 'kPa']],
 };
-const APP_VERSION = 'lecoauto-v82'; // mismo número que la caché de sw.js: si cambia aquí, cambia allí
+const APP_VERSION = 'lecoauto-v83'; // mismo número que la caché de sw.js: si cambia aquí, cambia allí
 const CATS = {
   inicio: ['🏠 Inicio', [
     { t: 'widgets' },
@@ -740,6 +741,8 @@ $('#fileCfg').onchange = async e => {
 async function init() {
   applyPoiSize();
   S.apps.forEach(a => { const d = DEF_APPS.find(x => x.id === a.id); if (d && !a.k) a.k = d.k; });
+  // Apps nuevas del listado por defecto: se añaden a las guardadas si todavía no están
+  DEF_APPS.forEach(d => { if (!S.apps.some(a => a.id === d.id)) S.apps.push({ ...d }); });
   await Wall.load(); applyTheme(); Wall.apply(); placeFab();
   go('home'); tickClock(); setInterval(tickClock, 1000);
   Poi.init(); startGPS(); loadWeather(); setInterval(() => loadWeather(), 15 * 60e3);
