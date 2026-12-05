@@ -69,6 +69,7 @@ body.rhd .page{inset:0 6px 14px 14px;}
 /* velocidad */
 .spd{display:flex;flex-direction:column;align-items:center;justify-content:center;height:100%;text-align:center;}
 .spd .v{font-size:clamp(54px,8vw,92px);font-weight:600;line-height:1;font-variant-numeric:tabular-nums;} .spd .u{color:var(--dim);margin-top:2px;}
+body:not(.noche) .spd .v{color:#111;}
 .spd .m{display:flex;gap:18px;color:var(--dim);font-size:13px;margin-top:10px;}
 .spd .bar{width:80%;height:6px;border-radius:3px;background:var(--card2);margin-top:12px;overflow:hidden;} .spd .bar i{display:block;height:100%;background:var(--acc);width:0;transition:width .4s;}
 /* neumáticos */
