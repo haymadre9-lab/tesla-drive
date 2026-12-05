@@ -84,7 +84,7 @@ const Road = (() => {
     const n = R.next, w = weather();
     $$('.rg').forEach(g => {
       g.dataset.lvl = lvl(n); $('.js-rg-ic', g).innerHTML = sign(n ? n.type : '', n && n.max); $('.js-rg-x', g).innerHTML = R.ahead.slice(1, 4).map(x => `<span>${sign(x.type, x.max)}<b>${fm(x.d)}</b></span>`).join(''); $('.js-rg-d', g).textContent = n ? fm(n.d) : 'Vía libre';
-      $('.js-rg-n', g).textContent = n ? (n.label || TYPES[n.type].n) + (n.type === 'radar' && n.max ? ' · ' + n.max : '') : (R.status === 'fail' ? 'Sin datos de señales · reintentando' : R.status === 'busy' && !R.cache.size ? 'Cargando señales…' : (R.name || 'Sin señales cerca'));
+      $('.js-rg-n', g).textContent = n ? (n.label || TYPES[n.type].n) + (n.type === 'radar' && n.max ? ' · ' + n.max : '') : (R.status === 'fail' ? 'Sin datos de señales · reintentando' : R.status === 'busy' && !R.cache.size ? 'Cargando señales…' : 'Sin señales cerca');
       $('.rg-prog', g).setAttribute('stroke-dasharray', `${n ? Math.max(4, (1 - Math.min(n.d, 500) / 500) * 100).toFixed(0) : 0} 100`);
       $('.js-rg-t', g).textContent = w && w.t != null ? '🌡 ' + tmp(w.t) : '🌡 --'; $('.js-rg-r', g).textContent = w && w.rain != null ? '☔ ' + w.rain + '%' : '☔ --';
       g.classList.toggle('rain', !!(w && w.rain >= 50));
