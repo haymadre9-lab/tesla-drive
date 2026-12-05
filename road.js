@@ -113,11 +113,8 @@ const Road = (() => {
   function tbUpd() { const w = weather(); $$('.js-tbtemp').forEach(e => { e.textContent = w && w.t != null ? tmp(w.t) : ''; }); $$('.js-tbc').forEach(e => { const g = GPS.status === 'on'; e.dataset.ok = g ? '1' : '0'; e.title = g ? 'GPS activo' : 'Sin GPS'; }); }
   setInterval(tbUpd, 3000); bus.on('pos', tbUpd);
 
-  WIDGETS.roadbar = {
-    n: 'Barra inferior (vía actual y viaje)', cls: 'w-2x1', noPointer: true, render: el => { el.classList.add('rbw'); rbUpd(); },
-  };
-  function rbUpd() { const mi = S.speedUnit === 'mph', d = mi ? S.trip / 1609.34 : S.trip / 1000; $$('.rbw').forEach(e => { e.innerHTML = `<div class="rb"><span class="rb-r">🚗 <b>${esc(R.name || 'Vía sin identificar')}</b></span><span class="rb-o"><i>VIAJE</i> ${d.toFixed(1)} ${mi ? 'mi' : 'km'}</span></div>`; }); }
-  bus.on('road', rbUpd); bus.on('pos', rbUpd);
+  // Barra inferior (vía actual y viaje) retirada: tapaba la hora y la distancia restante de la navegación.
+  if (S.dashboards) S.dashboards.forEach(d => { if (Array.isArray(d.w)) d.w = d.w.filter(x => x && x[0] !== 'roadbar'); });
 
   WIDGETS.scrim = {
     n: 'Degradado (para fundir el mapa con los relojes)', cls: 'w-2x2', noPointer: true, opts: [
