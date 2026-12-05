@@ -148,7 +148,9 @@ const Nav = (() => {
     const m = N.mx;
     if (m.kind === 'gl' && followCam() && N.el.isConnected) {
       const d3 = is3d(), kk = 1 - Math.exp(-dt / .5); m.focus(N.fx, d3 ? .4 : 0);
-      const tb = d3 && F.cb != null ? F.cb : 0, tz = N.tz == null ? m.zoom() : N.tz, tp = d3 ? 58 : 0;
+      if (N.tz == null && !(N.zb > .01)) F.zb0 = m.zoom(); // zoom base mientras no hay maniobra cerca
+      F.zbv = (F.zbv || 0) + ((N.zbT || 0) * 1.3 - (F.zbv || 0)) * (1 - Math.exp(-dt / 1.4)); N.zb = F.zbv; // se acerca y se aleja despacio
+      const tb = d3 && F.cb != null ? F.cb : 0, tz = (N.tz == null ? (F.zb0 == null ? m.zoom() : F.zb0) : N.tz) + N.zb, tp = d3 ? 58 : 0;
       if (N.snap) { F.bb = tb; F.cp = tp; F.cz = tz; N.snap = false; } else { if (Math.abs(((tb - F.bb + 540) % 360) - 180) > 1.2) F.bb = angLerp(F.bb, tb, 1 - Math.exp(-dt / (d3 ? .9 : .3))); F.cp += (tp - F.cp) * kk; F.cz = F.cz == null ? tz : F.cz + (tz - F.cz) * (1 - Math.exp(-dt / 1.1)); }
       m.view(F.disp, N.tz == null ? tz : F.cz, { bearing: F.bb, pitch: F.cp });
     }
@@ -523,6 +525,7 @@ const Nav = (() => {
     while (N.idx < last && (dist(p, loc(st[N.idx + 1])) < 35 || (onR && prog >= N.cum[N.stepAt[N.idx + 1]] - 5))) { N.idx++; const sp = st[N.idx].stop; if (sp && !sp.done) { sp.done = true; say('Parada: ' + sp.name); toast('📍 Parada: ' + sp.name, 3500); drawStops(); saveRoute(N.dest); } }
     if (N.idx >= last || (onR && tot - prog < 25 && N.stops.every(x => x.done))) { arrive(); return; }
     const nx = st[N.idx + 1], dN = onR ? Math.max(0, N.cum[N.stepAt[N.idx + 1]] - prog) : dist(p, loc(nx));
+    N.zbT = nx && dN > 0 && dN < 450 ? 1 : 0; // acercar el mapa cuando viene la maniobra
     junction(nx, st[N.idx], dN); $('#nicon', N.el).innerHTML = manTile(nx); $('#ndist', N.el).textContent = fmtD(dN); $('#ntext', N.el).textContent = instr(nx); N.sum = { icon: icon(nx), dist: fmtD(dN), text: instr(nx) };
     if (dN < 650 && !nx.v1 && st[N.idx].distance > 250) { nx.v1 = true; say(`En ${Math.round(dN / 50) * 50} metros, ${instr(nx).toLowerCase()}`); }
     if (dN < 140 && !nx.v2) { nx.v2 = true; say(instr(nx)); }
