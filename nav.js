@@ -148,7 +148,9 @@ const Nav = (() => {
     const m = N.mx;
     if (m.kind === 'gl' && followCam() && N.el.isConnected) {
       const d3 = is3d(), kk = 1 - Math.exp(-dt / .5); m.focus(N.fx, d3 ? .4 : 0);
-      const tb = d3 && F.cb != null ? F.cb : 0, tz = N.tz == null ? m.zoom() : N.tz, tp = d3 ? 58 : 0;
+      if (N.tz == null && !(N.zb > .01)) F.zb0 = m.zoom(); // zoom base mientras no hay maniobra cerca
+      F.zbv = (F.zbv || 0) + ((N.zbT || 0) * 1.3 - (F.zbv || 0)) * (1 - Math.exp(-dt / 1.4)); N.zb = F.zbv; // se acerca y se aleja despacio
+      const tb = d3 && F.cb != null ? F.cb : 0, tz = (N.tz == null ? (F.zb0 == null ? m.zoom() : F.zb0) : N.tz) + N.zb, tp = d3 ? 58 : 0;
       if (N.snap) { F.bb = tb; F.cp = tp; F.cz = tz; N.snap = false; } else { if (Math.abs(((tb - F.bb + 540) % 360) - 180) > 1.2) F.bb = angLerp(F.bb, tb, 1 - Math.exp(-dt / (d3 ? .9 : .3))); F.cp += (tp - F.cp) * kk; F.cz = F.cz == null ? tz : F.cz + (tz - F.cz) * (1 - Math.exp(-dt / 1.1)); }
       m.view(F.disp, N.tz == null ? tz : F.cz, { bearing: F.bb, pitch: F.cp });
     }
@@ -291,7 +293,7 @@ const Nav = (() => {
     return true;
   }
   function stop() {
-    saveRoute(null); N.active = false; clearInterval(N.simT); N.sim = false; N.sum = null; bus.emit('nav'); try { speechSynthesis.cancel(); } catch { }
+    saveRoute(null); N.active = false; clearInterval(N.simT); N.sim = false; if (N.mx && N.mx.jam) N.mx.jam([]); N.sum = null; bus.emit('nav'); try { speechSynthesis.cancel(); } catch { }
     N.coords = []; N.stops = []; N.ri = 0; drawRoute(); drawStops(); if (N.dm) { N.dm.remove(); N.dm = null; }
     N.el.classList.remove('guiding'); ['nguide', 'nbar', 'nsim', 'njv'].forEach(i => $('#' + i, N.el).hidden = true); $('#nsim', N.el).textContent = '🧪 Simular ruta';
   }
@@ -489,7 +491,7 @@ const Nav = (() => {
     const dest = nx.destinations || '', ex = nx.exits || '';
     const hw = /autopista|autov[ií]a|\b(ap|a|as)-?\d/i.test(((cur && (cur.ref || cur.name)) || '') + ' ' + ((nx.ref || nx.name) || ''))
       || /off ramp|merge|fork/.test(t); // sin ref de la vía: las salidas, incorporaciones y bifurcaciones son de autopista
-    const show = force || dN <= 650 && !/^(depart|arrive|notification|new name)$/.test(t) && !((m.modifier === 'straight' || !m.modifier) && t !== 'roundabout' && t !== 'rotary' && !lanes && !dest);
+    const show = force || dN <= (hw ? 1000 : 650) && !/^(depart|arrive|notification|new name)$/.test(t) && !((m.modifier === 'straight' || !m.modifier) && t !== 'roundabout' && t !== 'rotary' && !lanes && !dest);
     if (!show) { if (!el.hidden) { el.hidden = true; el.dataset.k = ''; } return; }
     const key = (force ? 'demo' : '') + N.idx + '|' + t + '|' + (m.modifier || '') + '|' + (m.exit || '') + '|' + (nx.destinations || '') + '|' + (lanes ? 'L' + lanes.length + (lanes.some(l => l.valid) ? 'v' : '') : '') + '|' + (S.accent || '');
     if (window.Lane3D && lanes && lanes.length && !(N.l3 && N.l3.failed)) { // vista 3D solo con carriles reales (OSRM u OSM); sin datos no se muestra
@@ -516,13 +518,68 @@ const Nav = (() => {
     }
     const d = $('.jd', el); if (d) d.textContent = fmtD(dN);
   }
+  /* Incidencias de tráfico (TomTom, con la clave de Ajustes → Mapa): cortes, obras, accidentes y retenciones graves delante, en mi ruta */
+  let trT = 0; const trSeen = new Set();
+  async function comprobarTrafico() {
+    let k = ''; try { k = localStorage.getItem('leco.tt') || ''; } catch (e) { }
+    if (!k || !N.coords || N.coords.length < 2 || !N.active) return;
+    const now = Date.now(); if (now - trT < 60000) return; trT = now;
+    const c = N.coords; let mn = [90, 180], mx = [-90, -180];
+    for (const q of c) { mn = [Math.min(mn[0], q[0]), Math.min(mn[1], q[1])]; mx = [Math.max(mx[0], q[0]), Math.max(mx[1], q[1])]; }
+    const pad = 0.01, bbox = [mn[1] - pad, mn[0] - pad, mx[1] + pad, mx[0] + pad].map(v => v.toFixed(4)).join(',');
+    const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},delay,from,to}}}';
+    const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(k)}&bbox=${bbox}&fields=${encodeURIComponent(fields)}&language=es-ES&timeValidityFilter=present`;
+    let j; try { j = await getJSON(url, 10000); } catch (e) { return; }
+    for (const inc of (j.incidents || [])) {
+      const pr = inc.properties || {}, g = inc.geometry || {};
+      const co = g.type === 'LineString' ? g.coordinates : (g.coordinates ? [g.coordinates] : []);
+      if (!co.length) continue;
+      const [lon, lat] = co[0];
+      const cat = pr.iconCategory, mag = pr.magnitudeOfDelay || 0;
+      const grave = cat === 1 || cat === 8 || cat === 9 || mag >= 3 || (pr.delay || 0) >= 300 || (cat === 6 && mag >= 2);
+      if (!grave) continue;
+      let best = Infinity, idx = -1;
+      for (let i = N.ri || 0; i < c.length; i++) { const dd = dist([lat, lon], c[i]); if (dd < best) { best = dd; idx = i; } }
+      if (best > 80 || idx < 0) continue;
+      const aheadM = (N.cum[idx] || 0) - (N.cum[N.ri || 0] || 0);
+      if (aheadM > 15000) continue;
+      const key = pr.id || (lat + ',' + lon); if (trSeen.has(key)) continue; trSeen.add(key);
+      const tipo = ({ 1: 'Accidente', 6: 'Retención', 8: 'Carretera cortada', 9: 'Obras' })[cat] || 'Incidencia';
+      const desc = (pr.events && pr.events[0] && pr.events[0].description) || '';
+      toast('⚠️ ' + tipo + ' a ' + (Math.round(aheadM / 100) * 100) + ' m' + (pr.delay ? ' · ' + Math.round(pr.delay / 60) + ' min de retraso' : '') + (desc ? ' · ' + desc : ''), 8000);
+      say(tipo + ' en tu ruta');
+    }
+  }
+  /* Atascos en colores sobre la ruta (TomTom, flujo de tráfico cada ~2 km): rojo = parado o muy lento, naranja = denso */
+  let fjT = 0, fjBusy = false;
+  async function comprobarFluidez() {
+    let k = ''; try { k = localStorage.getItem('leco.tt') || ''; } catch (e) { }
+    if (!k || !N.coords || N.coords.length < 2 || !N.active || fjBusy || !N.mx || !N.mx.jam) return;
+    const now = Date.now(); if (now - fjT < 180000) return; fjT = now; fjBusy = true;
+    try {
+      const c = N.coords, cum = N.cum || [], start = N.ri || 0, base = cum[start] || 0, LIM = 30000, STEP = 2000;
+      const samples = []; let next = base;
+      for (let i = start; i < c.length && cum[i] - base <= LIM; i++) { if (cum[i] >= next) { samples.push(i); next += STEP; } }
+      const res = await Promise.all(samples.map(i => getJSON(`https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json?point=${c[i][0].toFixed(5)},${c[i][1].toFixed(5)}&unit=KMPH&key=${encodeURIComponent(k)}`, 8000).then(j => {
+        const f = j && j.flowSegmentData; if (!f || !f.freeFlowSpeed) return null; return f.currentSpeed / f.freeFlowSpeed;
+      }).catch(() => null)));
+      const segs = [];
+      for (let n = 0; n < samples.length - 1; n++) {
+        const r = res[n]; if (r == null || r >= .7) continue;
+        segs.push({ c: c.slice(samples[n], samples[n + 1] + 1), col: r < .4 ? '#e02424' : '#ff8c00' });
+      }
+      N.mx.jam(segs);
+    } finally { fjBusy = false; }
+  }
   function update(p) {
     if (N.el) N.el.classList.toggle('noguide', !barOn()); // barra negra: por dashboard o la opción general
     const st = N.steps, last = st.length - 1; if (!st.length) return;
     const onR = N.sn && N.cum && N.stepAt && N.cum.length > N.ri + 1, prog = onR ? N.cum[N.ri] + N.rf * (N.cum[N.ri + 1] - N.cum[N.ri]) : 0, tot = N.cum ? N.cum[N.cum.length - 1] : 0;
     while (N.idx < last && (dist(p, loc(st[N.idx + 1])) < 35 || (onR && prog >= N.cum[N.stepAt[N.idx + 1]] - 5))) { N.idx++; const sp = st[N.idx].stop; if (sp && !sp.done) { sp.done = true; say('Parada: ' + sp.name); toast('📍 Parada: ' + sp.name, 3500); drawStops(); saveRoute(N.dest); } }
     if (N.idx >= last || (onR && tot - prog < 25 && N.stops.every(x => x.done))) { arrive(); return; }
+    if (N.active && !N.sim) { comprobarTrafico(); comprobarFluidez(); } // incidencias y atascos en mi ruta
     const nx = st[N.idx + 1], dN = onR ? Math.max(0, N.cum[N.stepAt[N.idx + 1]] - prog) : dist(p, loc(nx));
+    N.zbT = nx && dN > 0 && dN < 450 ? 1 : 0; // acercar el mapa cuando viene la maniobra
     junction(nx, st[N.idx], dN); $('#nicon', N.el).innerHTML = manTile(nx); $('#ndist', N.el).textContent = fmtD(dN); $('#ntext', N.el).textContent = instr(nx); N.sum = { icon: icon(nx), dist: fmtD(dN), text: instr(nx) };
     if (dN < 650 && !nx.v1 && st[N.idx].distance > 250) { nx.v1 = true; say(`En ${Math.round(dN / 50) * 50} metros, ${instr(nx).toLowerCase()}`); }
     if (dN < 140 && !nx.v2) { nx.v2 = true; say(instr(nx)); }

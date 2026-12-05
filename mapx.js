@@ -94,11 +94,16 @@ const MapX = (() => {
           map.addLayer(Object.assign({ id: 'route-glow', paint: { 'line-color': ['get', 'c'], 'line-width': wd(22), 'line-blur': 12, 'line-opacity': .5 } }, base));
           map.addLayer(Object.assign({ id: 'route-case', paint: { 'line-color': '#ffffff', 'line-width': wd(13) } }, base));
           map.addLayer(Object.assign({ id: 'route-line', paint: { 'line-color': ['get', 'c'], 'line-width': wd(8) } }, base));
+          map.addSource('jam', { type: 'geojson', data: EMPTY });
+          map.addLayer({ id: 'jam-line', type: 'line', source: 'jam', layout: { 'line-cap': 'round', 'line-join': 'round' }, paint: { 'line-color': ['get', 'c'], 'line-width': wd(8) } });
         }
+        if (map.getSource('jam')) map.getSource('jam').setData(E.jamF || EMPTY);
         const r = E.route; map.getSource('route').setData(r ? { type: 'FeatureCollection', features: [{ type: 'Feature', properties: { c: r.col }, geometry: { type: 'LineString', coordinates: r.c.map(q => [q[1], q[0]]) } }] } : EMPTY);
       } catch { }
     };
     E.line = (coords, col) => { E.route = coords && coords.length > 1 ? { c: coords, col: col || '#3e9bff' } : null; dec(); };
+    // tramos de la ruta coloreados por atasco: [{ c: [[lat,lon],...], col }]
+    E.jam = segs => { E.jamF = { type: 'FeatureCollection', features: (segs || []).filter(x => x.c && x.c.length > 1).map(x => ({ type: 'Feature', properties: { c: x.col }, geometry: { type: 'LineString', coordinates: x.c.map(q => [q[1], q[0]]) } })) }; dec(); };
     map.on('style.load', () => { dec(); }); map.on('load', dec);
     /* estilo + respaldo si el vectorial no carga */
     E.style = key => {
@@ -128,6 +133,7 @@ const MapX = (() => {
     E.marker = (p, html, size, op = {}) => { const m = L.marker(p, { icon: ico(html, size), zIndexOffset: op.z || 0 }).addTo(map); if (op.click) m.on('click', op.click); return { get el() { return m.getElement(); }, set: q => m.setLatLng(q), remove: () => m.remove() }; };
     E.group = () => { const g = L.layerGroup().addTo(map); return { add: (p, html, size, click) => { const m = L.marker(p, { icon: ico(html, size) }); if (click) m.on('click', click); m.addTo(g); }, clear: () => g.clearLayers() }; };
     E.line = (coords, col) => { if (E.ln) { map.removeLayer(E.ln); E.ln = null; } if (coords && coords.length > 1) E.ln = L.polyline(coords, { color: col || '#3e9bff', weight: 8, opacity: .9 }).addTo(map); };
+    E.jam = segs => { if (E.jl) { map.removeLayer(E.jl); E.jl = null; } E.jl = L.layerGroup((segs || []).filter(x => x.c && x.c.length > 1).map(x => L.polyline(x.c, { color: x.col, weight: 8, opacity: .95 }))).addTo(map); };
     E.style = key => {
       const k = key === 'sat' || key === 'hybrid' ? key : 'osm'; if (k === E.sk) return; E.sk = k; E.tiles.forEach(l => map.removeLayer(l)); E.tiles = [];
       const add = (n, z) => E.tiles.push(L.tileLayer(TILE[n][0], { maxZoom: 19, attribution: TILE[n][1], zIndex: z }).addTo(map));
