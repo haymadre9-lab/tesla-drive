@@ -516,12 +516,45 @@ const Nav = (() => {
     }
     const d = $('.jd', el); if (d) d.textContent = fmtD(dN);
   }
+  /* Incidencias de tráfico (TomTom, con la clave de Ajustes → Mapa): cortes, obras, accidentes y retenciones graves delante, en mi ruta */
+  let trT = 0; const trSeen = new Set();
+  async function comprobarTrafico() {
+    let k = ''; try { k = localStorage.getItem('leco.tt') || ''; } catch (e) { }
+    if (!k || !N.coords || N.coords.length < 2 || !N.active) return;
+    const now = Date.now(); if (now - trT < 60000) return; trT = now;
+    const c = N.coords; let mn = [90, 180], mx = [-90, -180];
+    for (const q of c) { mn = [Math.min(mn[0], q[0]), Math.min(mn[1], q[1])]; mx = [Math.max(mx[0], q[0]), Math.max(mx[1], q[1])]; }
+    const pad = 0.01, bbox = [mn[1] - pad, mn[0] - pad, mx[1] + pad, mx[0] + pad].map(v => v.toFixed(4)).join(',');
+    const fields = '{incidents{type,geometry{type,coordinates},properties{id,iconCategory,magnitudeOfDelay,events{description},delay,from,to}}}';
+    const url = `https://api.tomtom.com/traffic/services/5/incidentDetails?key=${encodeURIComponent(k)}&bbox=${bbox}&fields=${encodeURIComponent(fields)}&language=es-ES&timeValidityFilter=present`;
+    let j; try { j = await getJSON(url, 10000); } catch (e) { return; }
+    for (const inc of (j.incidents || [])) {
+      const pr = inc.properties || {}, g = inc.geometry || {};
+      const co = g.type === 'LineString' ? g.coordinates : (g.coordinates ? [g.coordinates] : []);
+      if (!co.length) continue;
+      const [lon, lat] = co[0];
+      const cat = pr.iconCategory, mag = pr.magnitudeOfDelay || 0;
+      const grave = cat === 1 || cat === 8 || cat === 9 || mag >= 3 || (pr.delay || 0) >= 300 || (cat === 6 && mag >= 2);
+      if (!grave) continue;
+      let best = Infinity, idx = -1;
+      for (let i = N.ri || 0; i < c.length; i++) { const dd = dist([lat, lon], c[i]); if (dd < best) { best = dd; idx = i; } }
+      if (best > 80 || idx < 0) continue;
+      const aheadM = (N.cum[idx] || 0) - (N.cum[N.ri || 0] || 0);
+      if (aheadM > 15000) continue;
+      const key = pr.id || (lat + ',' + lon); if (trSeen.has(key)) continue; trSeen.add(key);
+      const tipo = ({ 1: 'Accidente', 6: 'Retención', 8: 'Carretera cortada', 9: 'Obras' })[cat] || 'Incidencia';
+      const desc = (pr.events && pr.events[0] && pr.events[0].description) || '';
+      toast('⚠️ ' + tipo + ' a ' + (Math.round(aheadM / 100) * 100) + ' m' + (pr.delay ? ' · ' + Math.round(pr.delay / 60) + ' min de retraso' : '') + (desc ? ' · ' + desc : ''), 8000);
+      say(tipo + ' en tu ruta');
+    }
+  }
   function update(p) {
     if (N.el) N.el.classList.toggle('noguide', !barOn()); // barra negra: por dashboard o la opción general
     const st = N.steps, last = st.length - 1; if (!st.length) return;
     const onR = N.sn && N.cum && N.stepAt && N.cum.length > N.ri + 1, prog = onR ? N.cum[N.ri] + N.rf * (N.cum[N.ri + 1] - N.cum[N.ri]) : 0, tot = N.cum ? N.cum[N.cum.length - 1] : 0;
     while (N.idx < last && (dist(p, loc(st[N.idx + 1])) < 35 || (onR && prog >= N.cum[N.stepAt[N.idx + 1]] - 5))) { N.idx++; const sp = st[N.idx].stop; if (sp && !sp.done) { sp.done = true; say('Parada: ' + sp.name); toast('📍 Parada: ' + sp.name, 3500); drawStops(); saveRoute(N.dest); } }
     if (N.idx >= last || (onR && tot - prog < 25 && N.stops.every(x => x.done))) { arrive(); return; }
+    if (N.active && !N.sim) comprobarTrafico(); // incidencias en mi ruta, como mucho una vez por minuto
     const nx = st[N.idx + 1], dN = onR ? Math.max(0, N.cum[N.stepAt[N.idx + 1]] - prog) : dist(p, loc(nx));
     junction(nx, st[N.idx], dN); $('#nicon', N.el).innerHTML = manTile(nx); $('#ndist', N.el).textContent = fmtD(dN); $('#ntext', N.el).textContent = instr(nx); N.sum = { icon: icon(nx), dist: fmtD(dN), text: instr(nx) };
     if (dN < 650 && !nx.v1 && st[N.idx].distance > 250) { nx.v1 = true; say(`En ${Math.round(dN / 50) * 50} metros, ${instr(nx).toLowerCase()}`); }
