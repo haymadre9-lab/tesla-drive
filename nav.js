@@ -293,7 +293,7 @@ const Nav = (() => {
     return true;
   }
   function stop() {
-    saveRoute(null); N.active = false; clearInterval(N.simT); N.sim = false; N.sum = null; bus.emit('nav'); try { speechSynthesis.cancel(); } catch { }
+    saveRoute(null); N.active = false; clearInterval(N.simT); N.sim = false; if (N.mx && N.mx.jam) N.mx.jam([]); N.sum = null; bus.emit('nav'); try { speechSynthesis.cancel(); } catch { }
     N.coords = []; N.stops = []; N.ri = 0; drawRoute(); drawStops(); if (N.dm) { N.dm.remove(); N.dm = null; }
     N.el.classList.remove('guiding'); ['nguide', 'nbar', 'nsim', 'njv'].forEach(i => $('#' + i, N.el).hidden = true); $('#nsim', N.el).textContent = '🧪 Simular ruta';
   }
@@ -550,13 +550,34 @@ const Nav = (() => {
       say(tipo + ' en tu ruta');
     }
   }
+  /* Atascos en colores sobre la ruta (TomTom, flujo de tráfico cada ~2 km): rojo = parado o muy lento, naranja = denso */
+  let fjT = 0, fjBusy = false;
+  async function comprobarFluidez() {
+    let k = ''; try { k = localStorage.getItem('leco.tt') || ''; } catch (e) { }
+    if (!k || !N.coords || N.coords.length < 2 || !N.active || fjBusy || !N.mx || !N.mx.jam) return;
+    const now = Date.now(); if (now - fjT < 180000) return; fjT = now; fjBusy = true;
+    try {
+      const c = N.coords, cum = N.cum || [], start = N.ri || 0, base = cum[start] || 0, LIM = 30000, STEP = 2000;
+      const samples = []; let next = base;
+      for (let i = start; i < c.length && cum[i] - base <= LIM; i++) { if (cum[i] >= next) { samples.push(i); next += STEP; } }
+      const res = await Promise.all(samples.map(i => getJSON(`https://api.tomtom.com/traffic/services/4/flowSegmentData/absolute/10/json?point=${c[i][0].toFixed(5)},${c[i][1].toFixed(5)}&unit=KMPH&key=${encodeURIComponent(k)}`, 8000).then(j => {
+        const f = j && j.flowSegmentData; if (!f || !f.freeFlowSpeed) return null; return f.currentSpeed / f.freeFlowSpeed;
+      }).catch(() => null)));
+      const segs = [];
+      for (let n = 0; n < samples.length - 1; n++) {
+        const r = res[n]; if (r == null || r >= .7) continue;
+        segs.push({ c: c.slice(samples[n], samples[n + 1] + 1), col: r < .4 ? '#e02424' : '#ff8c00' });
+      }
+      N.mx.jam(segs);
+    } finally { fjBusy = false; }
+  }
   function update(p) {
     if (N.el) N.el.classList.toggle('noguide', !barOn()); // barra negra: por dashboard o la opción general
     const st = N.steps, last = st.length - 1; if (!st.length) return;
     const onR = N.sn && N.cum && N.stepAt && N.cum.length > N.ri + 1, prog = onR ? N.cum[N.ri] + N.rf * (N.cum[N.ri + 1] - N.cum[N.ri]) : 0, tot = N.cum ? N.cum[N.cum.length - 1] : 0;
     while (N.idx < last && (dist(p, loc(st[N.idx + 1])) < 35 || (onR && prog >= N.cum[N.stepAt[N.idx + 1]] - 5))) { N.idx++; const sp = st[N.idx].stop; if (sp && !sp.done) { sp.done = true; say('Parada: ' + sp.name); toast('📍 Parada: ' + sp.name, 3500); drawStops(); saveRoute(N.dest); } }
     if (N.idx >= last || (onR && tot - prog < 25 && N.stops.every(x => x.done))) { arrive(); return; }
-    if (N.active && !N.sim) comprobarTrafico(); // incidencias en mi ruta, como mucho una vez por minuto
+    if (N.active && !N.sim) { comprobarTrafico(); comprobarFluidez(); } // incidencias y atascos en mi ruta
     const nx = st[N.idx + 1], dN = onR ? Math.max(0, N.cum[N.stepAt[N.idx + 1]] - prog) : dist(p, loc(nx));
     N.zbT = nx && dN > 0 && dN < 450 ? 1 : 0; // acercar el mapa cuando viene la maniobra
     junction(nx, st[N.idx], dN); $('#nicon', N.el).innerHTML = manTile(nx); $('#ndist', N.el).textContent = fmtD(dN); $('#ntext', N.el).textContent = instr(nx); N.sum = { icon: icon(nx), dist: fmtD(dN), text: instr(nx) };
