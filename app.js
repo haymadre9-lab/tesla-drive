@@ -546,11 +546,11 @@ bus.on('apps', () => $$('.js-appw').forEach(widgetApps));
 
 /* ───────────── Home ───────────── */
 const WIDGETS = {
-  clock: { n: 'Reloj', cls: 'w-1x1', render: el => el.innerHTML = `<div class="clock"><div class="hi js-greet"></div><div class="big js-clock">--:--</div><div class="dt js-date"></div></div>` },
+  clock: { n: 'Reloj', cls: 'w-1x1', opts: [{ k: 'color', l: 'Color de los números (vacío = el del tema)', type: 'color', d: '' }], render: el => { el.style.setProperty('--numc', (el.wopt && el.wopt.color) || ''); el.innerHTML = `<div class="clock"><div class="hi js-greet"></div><div class="big js-clock">--:--</div><div class="dt js-date"></div></div>` } },
   weather: { n: 'Clima', cls: 'w-1x1', render: el => { el.classList.add('js-wx'); el.innerHTML = '<h4>Clima</h4>'; renderWeather(); el.onclick = e => e.target.closest('[data-act=city]') && pickCity(); } },
   music: { n: 'Música y letras', cls: 'w-2x1', render: el => { el.classList.add('js-musw'); widgetMusic(el); } },
   map: { n: 'Mapa', cls: 'w-2x2 mapc', render: el => { el.classList.add('js-mapw'); widgetMap(el); } },
-  speed: { n: 'Velocidad GPS', cls: 'w-1x1', render: el => { el.innerHTML = `<div class="spd"><div class="v js-spd">0</div><div class="u">${spdUnit()}</div><div class="bar"><i class="js-spdbar"></i></div><div class="m"><span>Máx <b class="js-max">0</b></span><span>Viaje <b class="js-trip">0.0</b> ${S.speedUnit === 'mph' ? 'mi' : 'km'}</span></div></div>`; renderSpeedUI(); } },
+  speed: { n: 'Velocidad GPS', cls: 'w-1x1', opts: [{ k: 'color', l: 'Color de los números (vacío = el del tema)', type: 'color', d: '' }], render: el => { el.style.setProperty('--numc', (el.wopt && el.wopt.color) || ''); el.innerHTML = `<div class="spd"><div class="v js-spd">0</div><div class="u">${spdUnit()}</div><div class="bar"><i class="js-spdbar"></i></div><div class="m"><span>Máx <b class="js-max">0</b></span><span>Viaje <b class="js-trip">0.0</b> ${S.speedUnit === 'mph' ? 'mi' : 'km'}</span></div></div>`; renderSpeedUI(); } },
   tpms: { n: 'Neumáticos (TPMS)', cls: 'w-1x1', render: el => { el.classList.add('js-tpw'); widgetTpms(el); } },
   apps: { n: 'Accesos rápidos', cls: 'w-2x1', render: el => { el.classList.add('js-appw'); widgetApps(el); } },
 };
@@ -607,7 +607,7 @@ const OPT = {
   sort: [['default', 'Predeterminado'], ['az', 'Nombre A-Z'], ['za', 'Nombre Z-A']],
   speedUnit: [['kmh', 'km/h'], ['mph', 'mph']], tempUnit: [['c', '°C'], ['f', '°F']], pressUnit: [['bar', 'bar'], ['psi', 'psi'], ['kpa', 'kPa']],
 };
-const APP_VERSION = 'lecoauto-v90'; // mismo número que la caché de sw.js: si cambia aquí, cambia allí
+const APP_VERSION = 'lecoauto-v91'; // mismo número que la caché de sw.js: si cambia aquí, cambia allí
 const CATS = {
   inicio: ['🏠 Inicio', [
     { t: 'widgets' },
